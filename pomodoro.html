@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>番茄小闹钟</title>
+<meta name="claude:search" content="一个卡通风格的番茄钟网页，中间是一个会眨眼、会换表情的番茄小人，外圈进度环显示剩余时间。可以在专注、短休息、长休息之间切换，自定义时长，记录待办任务和今日完成的番茄数。类似 Pomodoro 计时器、专注计时器。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=ZCOOL+KuaiLe&family=Baloo+2:wght@600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 俏皮、温暖、像儿童绘本里的小帮手
+   IDEA: 一个厨房计时器——会说话的番茄小人
+   PICTURE: 大番茄角色居中，外圈进度环，表情随模式变化
+   COLOUR and TYPE: 番茄红为主，叶子绿辅助，阳光黄点缀；粗描边+错位阴影；ZCOOL KuaiLe + Baloo 2
+   LAYOUT: 顶部模式切换，番茄+时间占首屏，下面控制按钮，再下面任务与设置卡片 */
+:root{color-scheme:light dark;
+  --bg:light-dark(#ff6b5b,#5a1d1a);--bg2:light-dark(#ff8676,#6e2420);
+  --ink:#2b1a17;--paper:light-dark(#fffaf2,#2c1816);--pink:light-dark(#2b1a17,#fff1e8);
+  --line:light-dark(#2b1a17,#140908);--sun:#ffd23f;--leaf:#4cbf5a;--red:#ff4d3d;--sky:#5ec8f2}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+body.short{--bg:light-dark(#5ec8f2,#123a4d);--bg2:light-dark(#82d6f6,#17495f)}
+body.long{--bg:light-dark(#7bd389,#173f22);--bg2:light-dark(#98e0a3,#1d4f2b)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;min-height:100vh;background:var(--bg);color:var(--pink);font:16px/1.55 "ZCOOL KuaiLe","PingFang SC","Microsoft YaHei",sans-serif;overflow-x:clip;transition:background .6s}
+body::before{content:"";position:fixed;inset:0;pointer-events:none;
+  background:radial-gradient(circle at 20px 20px,var(--bg2) 6px,transparent 7px) 0 0/60px 60px;opacity:.7;z-index:-1}
+main{max-width:980px;margin:0 auto;padding:clamp(18px,4vw,40px) max(4vw,14px) 48px}
+h1{font-size:clamp(32px,6vw,48px);line-height:1.05;margin:0 0 14px;text-align:center;color:#fff;
+  text-shadow:3px 3px 0 var(--line);font-weight:400;text-wrap:balance}
+.tabs{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-bottom:12px}
+button{font:inherit;cursor:pointer;color:var(--ink)}
+.tab{min-height:44px;padding:6px 18px;border:3px solid var(--line);border-radius:999px;background:#fff;font-size:17px;box-shadow:3px 3px 0 var(--line);transition:transform .15s}
+.tab[aria-pressed=true]{background:var(--sun)}
+.tab:active,.btn:active{transform:translate(2px,2px);box-shadow:1px 1px 0 var(--line)}
+button:focus-visible,input:focus-visible{outline:3px dashed #fff;outline-offset:3px}
+.stage{display:grid;place-items:center;position:relative}
+.fig{position:relative;width:min(380px,82vw);aspect-ratio:1}
+.fig svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+#ring{transition:stroke-dashoffset .9s linear}
+.time{font-family:"Baloo 2",sans-serif;font-weight:800;font-size:clamp(56px,13vw,92px);line-height:1;color:#fff;
+  -webkit-text-stroke:3px var(--line);paint-order:stroke fill;text-shadow:4px 5px 0 var(--line);margin-top:6px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.say{position:absolute;top:2%;right:-4%;background:#fff;color:var(--ink);border:3px solid var(--line);border-radius:18px;padding:6px 12px;font-size:15px;max-width:150px;box-shadow:3px 3px 0 var(--line);transform:rotate(4deg)}
+.say::after{content:"";position:absolute;left:14px;bottom:-12px;width:16px;height:16px;background:#fff;border:3px solid var(--line);border-top:0;border-left:0;transform:rotate(45deg) skew(10deg,10deg)}
+.ctrl{display:flex;gap:14px;justify-content:center;margin:20px 0 8px;flex-wrap:wrap}
+.btn{min-height:56px;padding:8px 26px;border:3px solid var(--line);border-radius:20px;background:#fff;font-size:20px;box-shadow:4px 4px 0 var(--line)}
+.btn.main{background:var(--sun);min-width:150px;font-size:24px}
+.dots{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;color:#fff;font-size:16px;align-items:center;text-shadow:2px 2px 0 var(--line)}
+.dot{width:22px;height:22px}
+.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;margin-top:28px}
+.card{background:var(--paper);border:3px solid var(--line);border-radius:24px;padding:18px 20px;box-shadow:6px 6px 0 var(--line)}
+.card h2{margin:0 0 10px;font-size:24px;font-weight:400}
+form{display:flex;gap:8px}
+input{font:inherit;font-size:16px;min-height:44px;border:3px solid var(--line);border-radius:14px;padding:4px 12px;background:#fff;color:var(--ink);width:100%}
+ul{list-style:none;margin:12px 0 0;padding:0}
+li{display:flex;align-items:center;gap:10px;padding:8px 4px;border-bottom:2px dashed color-mix(in srgb,var(--pink) 25%,transparent)}
+li.on{background:color-mix(in srgb,var(--sun) 35%,transparent);border-radius:12px}
+li span{flex:1;cursor:pointer;overflow-wrap:anywhere}
+li.done span{text-decoration:line-through;opacity:.5}
+.mini{min-width:36px;min-height:36px;border:2px solid var(--line);border-radius:10px;background:#fff;font-size:15px}
+.chk{width:26px;height:26px;border-radius:50%;border:3px solid var(--line);background:#fff;flex:none;display:grid;place-items:center;padding:0}
+li.done .chk{background:var(--leaf)}
+.n{font-family:"Baloo 2";font-size:14px;opacity:.75;white-space:nowrap}
+.empty{opacity:.6;padding:10px 4px}
+.set{display:grid;grid-template-columns:1fr 92px;gap:10px 12px;align-items:center}
+.set label{font-size:17px}
+.tog{display:flex;align-items:center;gap:8px;grid-column:1/-1}
+.tog input{width:22px;height:22px;min-height:0}
+.stat{margin-top:14px;font-size:15px;opacity:.85}
+.add{flex:none;width:auto;padding:0 16px;min-height:44px;border:3px solid var(--line);border-radius:14px;background:var(--leaf);font-size:17px}
+#blink{animation:blink 4s infinite;transform-origin:center 168px}
+@keyframes blink{0%,94%,100%{transform:scaleY(1)}97%{transform:scaleY(.1)}}
+.bob{animation:bob 2.4s ease-in-out infinite}
+@keyframes bob{50%{transform:translateY(-6px)}}
+.toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,140%);background:var(--sun);color:var(--ink);border:3px solid var(--line);border-radius:18px;padding:10px 20px;font-size:18px;box-shadow:4px 4px 0 var(--line);transition:transform .35s;z-index:9;text-align:center}
+.toast.show{transform:translate(-50%,0)}
+@media(prefers-reduced-motion:reduce){.bob,#blink{animation:none}#ring,.toast,body{transition:none}}
+@media(max-width:600px){.cards{grid-template-columns:1fr}.say{right:-2%;top:-4%;font-size:13px}.btn{padding:8px 18px}}
+</style>
+</head>
+<body>
+<main>
+  <h1>番茄小闹钟</h1>
+  <div class="tabs" role="group" aria-label="模式">
+    <button class="tab" data-m="focus" aria-pressed="true">🍅 专注</button>
+    <button class="tab" data-m="short" aria-pressed="false">☕ 短休息</button>
+    <button class="tab" data-m="long" aria-pressed="false">🌙 长休息</button>
+  </div>
+
+  <div class="stage">
+    <div class="fig">
+      <svg viewBox="0 0 300 300" aria-hidden="true">
+        <circle cx="150" cy="158" r="136" fill="none" stroke="rgba(255,255,255,.35)" stroke-width="16"/>
+        <circle id="ring" cx="150" cy="158" r="136" fill="none" stroke="#fff" stroke-width="16" stroke-linecap="round"
+          transform="rotate(-90 150 158)" stroke-dasharray="854.5" stroke-dashoffset="0"/>
+        <circle cx="150" cy="158" r="136" fill="none" stroke="#2b1a17" stroke-width="3" opacity=".25"/>
+        <g class="bob">
+          <ellipse cx="150" cy="262" rx="78" ry="10" fill="#000" opacity=".18"/>
+          <!-- body -->
+          <path d="M150 72c58 0 100 38 100 92s-44 92-100 92S50 218 50 164s42-92 100-92z" fill="#ff4d3d" stroke="#2b1a17" stroke-width="5"/>
+          <path d="M70 180c4 34 34 62 80 66-44-14-70-40-80-66z" fill="#d93020"/>
+          <ellipse cx="102" cy="116" rx="20" ry="11" fill="#fff" opacity=".75" transform="rotate(-30 102 116)"/>
+          <circle cx="82" cy="140" r="5" fill="#fff" opacity=".7"/>
+          <!-- leaves -->
+          <g stroke="#2b1a17" stroke-width="4" stroke-linejoin="round" fill="#4cbf5a">
+            <path d="M150 84 118 70 136 92 104 98 140 100 128 120 152 102 172 120 164 98 198 98 166 90 184 68z"/>
+            <path d="M150 86c0-18 4-30 14-40" fill="none" stroke-linecap="round"/>
+          </g>
+          <!-- cheeks -->
+          <ellipse cx="96" cy="192" rx="15" ry="9" fill="#ff9a8c"/>
+          <ellipse cx="204" cy="192" rx="15" ry="9" fill="#ff9a8c"/>
+          <!-- face -->
+          <g id="face"></g>
+        </g>
+        <g id="zzz" fill="#fff" stroke="#2b1a17" stroke-width="2" font-family="Baloo 2" font-weight="800" opacity="0">
+          <text x="226" y="96" font-size="30">Z</text><text x="250" y="70" font-size="22">z</text>
+        </g>
+      </svg>
+      <div class="say" id="say">准备好了吗？</div>
+    </div>
+    <div class="time" id="time" aria-live="off">25:00</div>
+  </div>
+
+  <div class="ctrl">
+    <button class="btn main" id="go">开始</button>
+    <button class="btn" id="reset" title="重置">↺ 重置</button>
+    <button class="btn" id="skip" title="跳过">跳过 ⏭</button>
+  </div>
+  <div class="dots" id="dots"></div>
+
+  <div class="cards">
+    <section class="card">
+      <h2>📝 今天要做的事</h2>
+      <form id="form"><input id="task" placeholder="写下一件小事…" maxlength="60" autocomplete="off"><button class="add">添加</button></form>
+      <ul id="list"></ul>
+      <p class="stat" id="tip">点任务名称可设为“正在做”，完成一个番茄会记到它头上。</p>
+    </section>
+    <section class="card">
+      <h2>⚙️ 小设置</h2>
+      <div class="set">
+        <label for="s-focus">专注（分钟）</label><input id="s-focus" type="number" min="1" max="120">
+        <label for="s-short">短休息（分钟）</label><input id="s-short" type="number" min="1" max="60">
+        <label for="s-long">长休息（分钟）</label><input id="s-long" type="number" min="1" max="90">
+        <label for="s-every">几个番茄后长休</label><input id="s-every" type="number" min="2" max="10">
+        <label class="tog"><input id="s-auto" type="checkbox"> 自动开始下一轮</label>
+        <label class="tog"><input id="s-sound" type="checkbox"> 结束时叮咚一声</label>
+      </div>
+      <p class="stat" id="stat"></p>
+    </section>
+  </div>
+</main>
+<div class="toast" id="toast"></div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const store={get(k,d){try{const v=localStorage.getItem('tomato.'+k);return v?JSON.parse(v):d}catch(e){return d}},
+  set(k,v){try{localStorage.setItem('tomato.'+k,JSON.stringify(v))}catch(e){}}};
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()};
+const cfg=Object.assign({focus:25,short:5,long:15,every:4,auto:false,sound:true},store.get('cfg',{}));
+let tasks=store.get('tasks',[
+  {id:1,t:'读完第三章',n:1,done:false},{id:2,t:'回复邮件',n:0,done:true},{id:3,t:'整理房间 10 分钟',n:0,done:false}]);
+let cur=store.get('cur',1);
+let day=store.get('day',{d:today(),n:0,min:0});if(day.d!==today())day={d:today(),n:0,min:0};
+let mode='focus',left=cfg.focus*60,total=left,timer=null,endAt=0,cycle=0;
+
+const FACES={
+  idle:`<g id="blink"><ellipse cx="122" cy="168" rx="9" ry="12" fill="#2b1a17"/><ellipse cx="178" cy="168" rx="9" ry="12" fill="#2b1a17"/><circle cx="125" cy="163" r="3.5" fill="#fff"/><circle cx="181" cy="163" r="3.5" fill="#fff"/></g><path d="M138 196q12 12 24 0" fill="none" stroke="#2b1a17" stroke-width="5" stroke-linecap="round"/>`,
+  focus:`<path d="M108 148l26 8M192 148l-26 8" stroke="#2b1a17" stroke-width="5" stroke-linecap="round"/><g id="blink"><ellipse cx="122" cy="170" rx="9" ry="11" fill="#2b1a17"/><ellipse cx="178" cy="170" rx="9" ry="11" fill="#2b1a17"/><circle cx="125" cy="166" r="3" fill="#fff"/><circle cx="181" cy="166" r="3" fill="#fff"/></g><path d="M138 200h24" stroke="#2b1a17" stroke-width="5" stroke-linecap="round"/>`,
+  rest:`<path d="M110 170q12 10 24 0M166 170q12 10 24 0" fill="none" stroke="#2b1a17" stroke-width="5" stroke-linecap="round"/><path d="M134 194q16 18 32 0z" fill="#2b1a17"/><path d="M142 200q8 6 16 0" fill="#ff8a7a"/>`,
+  yay:`<path d="M110 172l12-12 12 12M166 172l12-12 12 12" fill="none" stroke="#2b1a17" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M128 190q22 30 44 0z" fill="#2b1a17"/><path d="M140 202q10 8 20 0" fill="#ff8a7a"/>`};
+const SAY={focus:['加油，专心一下下！','我在陪你哦～','别看手机啦！','保持节奏，你超棒'],short:['喝口水，伸个懒腰','休息一下眼睛吧'],long:['好好睡一觉…zzz','长休息，出去走走吧']};
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+const fmt=s=>String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');
+const C=854.5;
+
+function face(f){$('face').innerHTML=FACES[f];$('zzz').setAttribute('opacity',f==='rest'&&mode==='long'?1:0)}
+function paint(){
+  $('time').textContent=fmt(left);
+  $('ring').style.strokeDashoffset=C*(1-left/total);
+  document.title=(timer?fmt(left)+' · ':'')+'番茄小闹钟';
+}
+function dots(){
+  const k=cfg.every,done=cycle%k;
+  const t='<svg class="dot" viewBox="0 0 24 24"><circle cx="12" cy="13" r="9" fill="F" stroke="#2b1a17" stroke-width="2"/><path d="M8 5l4 3 4-3" stroke="#2b1a17" stroke-width="2" fill="#4cbf5a"/></svg>';
+  $('dots').innerHTML='本轮 '+Array.from({length:k},(_,i)=>t.replace('F',i<done?'#ff4d3d':'#fff')).join('')+` · 今日 ${day.n} 个`;
+  $('stat').textContent=`今天已完成 ${day.n} 个番茄，专注了 ${day.min} 分钟。`;
+}
+function setMode(m,keep){
+  mode=m;stop();
+  total=left=cfg[m]*60;
+  document.body.className=m==='focus'?'':m;
+  document.querySelectorAll('.tab').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===m));
+  face(m==='focus'?'idle':'rest');
+  if(!keep)$('say').textContent=m==='focus'?'准备好了吗？':pick(SAY[m]);
+  $('go').textContent='开始';paint();
+}
+function start(){
+  if(timer)return;
+  endAt=Date.now()+left*1000;
+  timer=setInterval(tick,250);
+  $('go').textContent='暂停';
+  face(mode==='focus'?'focus':'rest');$('say').textContent=pick(SAY[mode]);paint();
+}
+function stop(){clearInterval(timer);timer=null;$('go').textContent='继续'}
+function tick(){
+  const s=Math.max(0,Math.round((endAt-Date.now())/1000));
+  if(s!==left){left=s;paint()}
+  if(s<=0)finish(true);
+}
+function finish(natural){
+  stop();
+  if(mode==='focus'){
+    if(natural){
+      cycle++;day.n++;day.min+=cfg.focus;store.set('day',day);
+      const t=tasks.find(x=>x.id===cur&&!x.done);if(t){t.n++;saveTasks()}
+      toast('🍅 完成一个番茄！休息一下吧');ding();
+    }
+    setMode(cycle&&cycle%cfg.every===0?'long':'short',true);
+    face('yay');$('say').textContent=natural?'耶！你做到了！':'好吧，先休息一下～';
+  }else{
+    if(natural){toast('⏰ 休息结束，回来专注啦');ding()}
+    setMode('focus');
+  }
+  dots();
+  if(natural&&cfg.auto)start();else $('go').textContent='开始';
+}
+let ac;
+function ding(){
+  if(!cfg.sound)return;
+  try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();
+    [[880,0],[660,.22],[880,.44]].forEach(([f,t])=>{const o=ac.createOscillator(),g=ac.createGain();
+      o.type='triangle';o.frequency.value=f;o.connect(g);g.connect(ac.destination);
+      const s=ac.currentTime+t;g.gain.setValueAtTime(.0001,s);g.gain.exponentialRampToValueAtTime(.3,s+.02);g.gain.exponentialRampToValueAtTime(.0001,s+.35);
+      o.start(s);o.stop(s+.4)})}catch(e){}
+}
+let tt;
+function toast(m){const t=$('toast');t.textContent=m;t.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('show'),3200)}
+
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function saveTasks(){store.set('tasks',tasks);store.set('cur',cur);renderTasks()}
+function renderTasks(){
+  $('list').innerHTML=tasks.length?tasks.map(t=>`<li data-id="${t.id}" class="${t.done?'done':''} ${t.id===cur&&!t.done?'on':''}">
+    <button class="chk" data-a="done" aria-label="完成">${t.done?'✓':''}</button>
+    <span data-a="pick" title="设为正在做">${esc(t.t)}</span><b class="n">🍅×${t.n}</b>
+    <button class="mini" data-a="del" aria-label="删除">✕</button></li>`).join('')
+    :'<li class="empty">还没有任务，先写一件小事吧 ✏️</li>';
+}
+$('form').addEventListener('submit',e=>{e.preventDefault();const v=$('task').value.trim();if(!v)return;
+  const id=Date.now();tasks.push({id,t:v,n:0,done:false});if(!tasks.some(x=>x.id===cur&&!x.done))cur=id;$('task').value='';saveTasks()});
+$('list').addEventListener('click',e=>{const a=e.target.closest('[data-a]');if(!a)return;
+  const id=+a.closest('li').dataset.id,t=tasks.find(x=>x.id===id);
+  if(a.dataset.a==='done')t.done=!t.done;
+  if(a.dataset.a==='pick'&&!t.done)cur=id;
+  if(a.dataset.a==='del')tasks=tasks.filter(x=>x.id!==id);
+  saveTasks()});
+
+['focus','short','long','every'].forEach(k=>{const el=$('s-'+k);el.value=cfg[k];
+  el.addEventListener('change',()=>{const v=Math.round(+el.value);if(v>=+el.min&&v<=+el.max){cfg[k]=v;store.set('cfg',cfg);
+    if(!timer&&k===mode)setMode(mode,true);dots()}else el.value=cfg[k]})});
+['auto','sound'].forEach(k=>{const el=$('s-'+k);el.checked=cfg[k];el.addEventListener('change',()=>{cfg[k]=el.checked;store.set('cfg',cfg)})});
+
+document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>setMode(b.dataset.m)));
+$('go').addEventListener('click',()=>{if(ac&&ac.state==='suspended')ac.resume();
+  if(!ac&&cfg.sound){try{ac=new (window.AudioContext||window.webkitAudioContext)()}catch(e){}}
+  timer?(stop(),face(mode==='focus'?'idle':'rest'),$('say').textContent='先歇口气？'):start()});
+$('reset').addEventListener('click',()=>setMode(mode));
+$('skip').addEventListener('click',()=>finish(false));
+document.addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;if(e.code==='Space'){e.preventDefault();$('go').click()}});
+
+setMode('focus');renderTasks();dots();
+}
+</script>
+</body>
+</html>
